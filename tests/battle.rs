@@ -96,6 +96,22 @@ fn lowercase_checksum_is_accepted() {
 }
 
 #[test]
+fn latitude_and_longitude_hemispheres_must_match_the_axis() {
+    let cases = [
+        sentence("GPGGA,123519,4807.038,E,01131.000,E,1,08,0.9,545.4,M,46.9,M,,"),
+        sentence("GPGGA,123519,4807.038,W,01131.000,E,1,08,0.9,545.4,M,46.9,M,,"),
+        sentence("GPGGA,123519,4807.038,N,01131.000,N,1,08,0.9,545.4,M,46.9,M,,"),
+        sentence("GPGGA,123519,4807.038,N,01131.000,S,1,08,0.9,545.4,M,46.9,M,,"),
+    ];
+    for line in cases {
+        match lift_sentence("nmea1", &line) {
+            Lifted::Rejected(_) => {}
+            Lifted::Facts(facts) => panic!("accepted {line}: {facts:?}"),
+        }
+    }
+}
+
+#[test]
 fn no_fix_gga_has_quality_and_no_coordinates() {
     let line = sentence("GPGGA,123520,,,,,0,00,,,M,,M,,");
     match lift_sentence("nmea1", &line) {

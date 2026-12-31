@@ -155,7 +155,12 @@ fn atom(text: &str) -> Arg {
     Arg::Atom(text.to_string())
 }
 
-fn parse_gga(source_id: &str, line: &str, talker: &str, fields: &[&str]) -> Result<Vec<Fact>, String> {
+fn parse_gga(
+    source_id: &str,
+    line: &str,
+    talker: &str,
+    fields: &[&str],
+) -> Result<Vec<Fact>, String> {
     if fields.len() < 6 {
         return Err("GGA needs quality and position fields".into());
     }
@@ -184,8 +189,8 @@ fn parse_gga(source_id: &str, line: &str, talker: &str, fields: &[&str]) -> Resu
         facts.push(fact("no_fix", vec![atom(source_id)], source_id, line));
         return Ok(facts);
     }
-    let lat = parse_coord(fields[1], fields[2], 2, "latitude")?;
-    let lon = parse_coord(fields[3], fields[4], 3, "longitude")?;
+    let lat = parse_coord(fields[1], fields[2], 2, "latitude", "N", "S")?;
+    let lon = parse_coord(fields[3], fields[4], 3, "longitude", "E", "W")?;
     facts.push(fact(
         "lat_e4min",
         vec![atom(source_id), Arg::Int(lat)],
@@ -201,7 +206,12 @@ fn parse_gga(source_id: &str, line: &str, talker: &str, fields: &[&str]) -> Resu
     Ok(facts)
 }
 
-fn parse_dpt(source_id: &str, line: &str, talker: &str, fields: &[&str]) -> Result<Vec<Fact>, String> {
+fn parse_dpt(
+    source_id: &str,
+    line: &str,
+    talker: &str,
+    fields: &[&str],
+) -> Result<Vec<Fact>, String> {
     if fields.is_empty() || fields[0].is_empty() {
         return Err("DPT depth missing".into());
     }
@@ -228,7 +238,12 @@ fn parse_dpt(source_id: &str, line: &str, talker: &str, fields: &[&str]) -> Resu
     ])
 }
 
-fn parse_dbt(source_id: &str, line: &str, talker: &str, fields: &[&str]) -> Result<Vec<Fact>, String> {
+fn parse_dbt(
+    source_id: &str,
+    line: &str,
+    talker: &str,
+    fields: &[&str],
+) -> Result<Vec<Fact>, String> {
     // DBT: feet, f, meters, M, fathoms, F. The meter field is index 2.
     if fields.len() < 3 || fields[2].is_empty() {
         return Err("DBT meter depth missing".into());
@@ -260,11 +275,20 @@ fn parse_u8_field(text: &str, name: &str) -> Result<u8, String> {
     if text.is_empty() {
         return Err(format!("{name} missing"));
     }
-    text.parse::<u8>().map_err(|_| format!("{name} not an integer"))
+    text.parse::<u8>()
+        .map_err(|_| format!("{name} not an integer"))
 }
 
 /// Parse `ddmm.mmmm` or `dddmm.mmmm` into signed ten-thousandths of a minute.
-fn parse_coord(value: &str, hemi: &str, degree_digits: usize, name: &str) -> Result<i64, String> {
+/// Latitude accepts `N`/`S`. Longitude accepts `E`/`W`.
+fn parse_coord(
+    value: &str,
+    hemi: &str,
+    degree_digits: usize,
+    name: &str,
+    positive: &str,
+    negative: &str,
+) -> Result<i64, String> {
     if value.len() < degree_digits + 2 {
         return Err(format!("{name} too short"));
     }
@@ -277,10 +301,12 @@ fn parse_coord(value: &str, hemi: &str, degree_digits: usize, name: &str) -> Res
     if minutes_e4 >= 60 * 10_000 {
         return Err(format!("{name} minutes out of range"));
     }
-    let sign = match hemi {
-        "N" | "E" => 1,
-        "S" | "W" => -1,
-        _ => return Err(format!("{name} hemisphere")),
+    let sign = if hemi == positive {
+        1
+    } else if hemi == negative {
+        -1
+    } else {
+        return Err(format!("{name} hemisphere"));
     };
     Ok(sign * (degrees * 60 * 10_000 + minutes_e4))
 }
@@ -331,11 +357,15 @@ mod tests {
         let line = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47";
         match lift_sentence("nmea1", line) {
             Lifted::Facts(facts) => {
-                assert!(facts.iter().any(|f| f.pred == "fix_quality" && f.args[1] == Arg::Int(1)));
+                assert!(facts
+                    .iter()
+                    .any(|f| f.pred == "fix_quality" && f.args[1] == Arg::Int(1)));
                 // 48 deg + 7.0380 min = 48*60*10000 + 70380
                 let lat = facts.iter().find(|f| f.pred == "lat_e4min").unwrap();
                 assert_eq!(lat.args[1], Arg::Int(48 * 60 * 10_000 + 7 * 10_000 + 380));
-                assert!(facts.iter().all(|f| f.source_id == "nmea1" && f.sentence == line));
+                assert!(facts
+                    .iter()
+                    .all(|f| f.source_id == "nmea1" && f.sentence == line));
             }
             other => panic!("expected facts, got {other:?}"),
         }

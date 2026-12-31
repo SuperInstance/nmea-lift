@@ -20,6 +20,7 @@
 - A rejected line does not consume a `nmeaN` id.
 - Integers are the stored values. Do not round-trip them through `f64` before a later equality check.
 - `facts_as_lines` quotes every atom.
+- Latitude hemisphere is `N` or `S`. Longitude hemisphere is `E` or `W`. Any other letter is `Malformed`.
 
 ## Out of scope
 

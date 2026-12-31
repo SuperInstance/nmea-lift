@@ -19,6 +19,8 @@ The address is five characters: two talker characters and a three-character sent
 | 4 | `E` or `W` |
 | 5 | fix quality |
 
+Latitude rejects `E` or `W`. Longitude rejects `N` or `S`. Those letters belong to the other axis, so the sentence is malformed and no facts are emitted.
+
 Quality `0` means no fix. The lifter still records `fix_quality` and `no_fix`, and it does not invent coordinates from empty fields.
 
 `DPT` field 0 is depth in meters.

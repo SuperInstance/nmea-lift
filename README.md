@@ -69,7 +69,7 @@ Atoms are single-quoted. A quote inside an atom is doubled. Integers stay intege
 | `DPT` | `sentence`, `depth_mm`, `lifted_from` | millimeters |
 | `DBT` | `sentence`, `depth_mm`, `lifted_from` | millimeters, from the meter field |
 
-Latitude `4807.038` means 48 degrees and 7.038 minutes. The stored value is `48 * 60 * 10000 + 70380 = 28870380`. South and west are negative. Depth `1.50` meters is `1500` millimeters. Depth `2.4` meters is `2400` millimeters.
+Latitude `4807.038` means 48 degrees and 7.038 minutes. The stored value is `48 * 60 * 10000 + 70380 = 28870380`. Latitude hemisphere must be `N` or `S`. Longitude hemisphere must be `E` or `W`. South and west are negative. Depth `1.50` meters is `1500` millimeters. Depth `2.4` meters is `2400` millimeters.
 
 Any two-letter talker is accepted. The sentence id is the last three characters of the five-character address, so `GPGGA` and `SDDPT` both work.
 
@@ -83,7 +83,7 @@ Any two-letter talker is accepted. The sentence id is the last three characters 
 | `UnknownSentence` | the id is not `GGA`, `DPT`, or `DBT` |
 | `Malformed` | a required field is missing, non-numeric, or out of range |
 
-A malformed sentence with a good checksum is still rejected. Minutes of 60 or more are out of range. Depth may have at most three decimal places, because the stored unit is millimeters.
+A malformed sentence with a good checksum is still rejected. Minutes of 60 or more are out of range. A latitude hemisphere other than `N` or `S`, or a longitude hemisphere other than `E` or `W`, is malformed. Depth may have at most three decimal places, because the stored unit is millimeters.
 
 ## Level 4 — what a successful lift does not prove
 

@@ -53,9 +53,10 @@ for (line_no, lifted) in lift_log(log) {
 ```text
 sentence('nmea1', 'gga', 'GP').
 fix_quality('nmea1', 1).
+utc_hms('nmea1', 123519).
+lifted_from('nmea1', '$GPGGA,...*47').
 lat_e4min('nmea1', 28870380).
 lon_e4min('nmea1', 6910000).
-lifted_from('nmea1', '$GPGGA,...*47').
 ```
 
 Atoms are single-quoted. A quote inside an atom is doubled. Integers stay integers. The query engine is a separate crate. This crate only produces the text.
@@ -64,12 +65,18 @@ Atoms are single-quoted. A quote inside an atom is doubled. Integers stay intege
 
 | Sentence | Facts | Units |
 |---|---|---|
-| `GGA` with quality 0 | `sentence`, `fix_quality`, `lifted_from`, `no_fix` | quality digit |
-| `GGA` with quality above 0 | those facts, plus `lat_e4min` and `lon_e4min` | signed ten-thousandths of a minute |
-| `DPT` | `sentence`, `depth_mm`, `lifted_from` | millimeters |
+| `GGA` with quality 0 | `sentence`, `fix_quality`, `lifted_from`, `no_fix`, and `utc_hms` when the time field is a time | quality digit; UTC as `hhmmss` |
+| `GGA` with quality 1 through 8 | those facts, plus `utc_hms`, `lat_e4min`, and `lon_e4min` | UTC as `hhmmss`; signed ten-thousandths of a minute |
+| `DPT` | `sentence`, `depth_mm`, `lifted_from`, and `dpt_offset_mm` when the offset field is present | millimeters |
 | `DBT` | `sentence`, `depth_mm`, `lifted_from` | millimeters, from the meter field |
+| `RMC` with status `A` | `sentence`, `rmc_status`, `lifted_from`, `lat_e4min`, `lon_e4min`, `sog_milliknots`, `cog_e1deg`, and `rmc_date` when the date field is present | status atom `A`; milliknots; tenths of a degree; `ddmmyy` digits |
+| `RMC` with status `V` | `sentence`, `rmc_status`, `lifted_from` | status atom `V` |
 
-Latitude `4807.038` means 48 degrees and 7.038 minutes. The stored value is `48 * 60 * 10000 + 70380 = 28870380`. Latitude hemisphere must be `N` or `S`. Longitude hemisphere must be `E` or `W`. South and west are negative. Depth `1.50` meters is `1500` millimeters. Depth `2.4` meters is `2400` millimeters.
+Latitude `4807.038` means 48 degrees and 7.038 minutes. The stored value is `48 * 60 * 10000 + 70380 = 28870380`. Latitude hemisphere must be `N` or `S`. Longitude hemisphere must be `E` or `W`. South and west are negative. Latitude stops at 90 degrees. Longitude stops at 180 degrees. Depth `1.50` meters is `1500` millimeters. Depth `2.4` meters is `2400` millimeters. DPT offset `1.5` meters is `1500` millimeters. Offset `-1.2` meters is `-1200` millimeters. `depth_mm` stays the transducer depth. The offset is a separate fact. Speed `022.4` knots is `22400` milliknots. Course `084.4` degrees is `844` tenths of a degree.
+
+A GGA time with a fraction also emits `utc_ms`. `123519.000` stores `utc_hms` `123519` and `utc_ms` `0`.
+
+When DBT feet and `f` are present, the feet convert to millimeters with integer arithmetic and must agree with the meter field within 50 mm. The same check applies to fathoms and `F`. Fifty millimeters covers the rounding of a one-decimal meter field: `7.8` feet is `2377` mm and still agrees with `2.4` m. A sentence with only the meter field filled lifts from meters.
 
 Any two-letter talker is accepted. The sentence id is the last three characters of the five-character address, so `GPGGA` and `SDDPT` both work.
 
@@ -80,16 +87,16 @@ Any two-letter talker is accepted. The sentence id is the last three characters 
 | `MissingDollar` | the line does not start with `$` |
 | `MissingChecksum` | there is no `*hh` field |
 | `BadChecksum { expected, found }` | the XOR does not match |
-| `UnknownSentence` | the id is not `GGA`, `DPT`, or `DBT` |
+| `UnknownSentence` | the id is not `GGA`, `DPT`, `DBT`, or `RMC` |
 | `Malformed` | a required field is missing, non-numeric, or out of range |
 
-A malformed sentence with a good checksum is still rejected. Minutes of 60 or more are out of range. A latitude hemisphere other than `N` or `S`, or a longitude hemisphere other than `E` or `W`, is malformed. Depth may have at most three decimal places, because the stored unit is millimeters.
+A malformed sentence with a good checksum is still rejected. Minutes of 60 or more are out of range. Latitude past 90 degrees and longitude past 180 degrees are out of range. `9000.000,N` and `18000.000,E` stay valid. A latitude hemisphere other than `N` or `S`, or a longitude hemisphere other than `E` or `W`, is malformed. Depth and DPT offset may have at most three decimal places, because the stored unit is millimeters. GGA quality must be 0 through 8. Quality above 0 requires a UTC time. RMC status must be `A` or `V`. An empty DPT offset emits no offset fact.
 
 ## Level 4 — what a successful lift does not prove
 
-A good checksum shows that the bytes between `$` and `*` match the two hex digits. It does not show that the sensor is correct, that the talker is the device you meant, or that a later query interpreted the units correctly. `lifted_from` preserves the sentence so a later check can compare the facts with the source line.
+A good checksum shows that the bytes between `$` and `*` match the two hex digits. It does not show that the sensor is correct, that the talker is the device you meant, or that a later query interpreted the units correctly. `lifted_from` preserves the sentence so a later check can compare the facts with the source line. A lifted DPT offset does not by itself produce surface depth. The caller adds `depth_mm` and `dpt_offset_mm`.
 
-The battle tests flip each checksum bit, reject unknown sentences, keep ids stable across a rejected line, and check south, west, no-fix, `DBT`, and lowercase checksum digits.
+The battle tests flip each checksum bit, reject unknown sentences, keep ids stable across a rejected line, and check south, west, no-fix, `DBT`, DPT offset, coordinate limits, RMC, GGA UTC, DBT unit agreement, GGA quality, and lowercase checksum digits.
 
 ## For agents
 

@@ -9,7 +9,7 @@
 
 ## Success
 
-`Lifted::Facts` is a non-empty vector. Every fact has the same `source_id` and the same original `sentence`. Predicates are only `sentence`, `fix_quality`, `lat_e4min`, `lon_e4min`, `depth_mm`, `lifted_from`, and `no_fix`.
+`Lifted::Facts` is a non-empty vector. Every fact has the same `source_id` and the same original `sentence`. Predicates are only `sentence`, `fix_quality`, `lat_e4min`, `lon_e4min`, `depth_mm`, `dpt_offset_mm`, `lifted_from`, `no_fix`, `utc_hms`, `utc_ms`, `rmc_status`, `sog_milliknots`, `cog_e1deg`, and `rmc_date`.
 
 ## Failure
 
@@ -21,7 +21,12 @@
 - Integers are the stored values. Do not round-trip them through `f64` before a later equality check.
 - `facts_as_lines` quotes every atom.
 - Latitude hemisphere is `N` or `S`. Longitude hemisphere is `E` or `W`. Any other letter is `Malformed`.
+- Latitude absolute value stops at 90 degrees. Longitude absolute value stops at 180 degrees.
+- `depth_mm` is transducer depth. `dpt_offset_mm` is a separate signed millimeter fact. Do not add them inside this crate.
+- An empty or missing DPT offset emits no `dpt_offset_mm` fact.
+- RMC status `V` emits `rmc_status` and no coordinates.
+- GGA quality is 0 through 8. Quality above 0 requires `utc_hms`.
 
 ## Out of scope
 
-Serial I/O, other sentence ids, Quilt storage, query answering, and endpoint generation.
+Serial I/O, VTG, GLL, HDT, AIS, Quilt storage, query answering, surface-depth arithmetic, and endpoint generation.

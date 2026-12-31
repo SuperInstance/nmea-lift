@@ -3,6 +3,19 @@
 //! The checksum is required. A rejected sentence yields no facts.
 //! Latitude and longitude are signed ten-thousandths of a minute.
 //! Depth is millimeters.
+//!
+//! ```
+//! use nmea_lift::{lift_sentence, Arg, Lifted};
+//!
+//! let line = "$SDDPT,1.50,0.0*63";
+//! match lift_sentence("nmea1", line) {
+//!     Lifted::Facts(facts) => {
+//!         let depth = facts.iter().find(|fact| fact.pred == "depth_mm").unwrap();
+//!         assert_eq!(depth.args[1], Arg::Int(1500));
+//!     }
+//!     Lifted::Rejected(reason) => panic!("{reason:?}"),
+//! }
+//! ```
 
 #![forbid(unsafe_code)]
 

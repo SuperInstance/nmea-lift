@@ -15,6 +15,16 @@
 
 `Lifted::Rejected` means emit nothing for that line. Record the line number and the `Reject` value. Do not retry by stripping the checksum.
 
+| `Reject` | Meaning |
+|---|---|
+| `MissingDollar` | the line does not start with `$` |
+| `MissingChecksum` | there is no `*hh` field |
+| `BadChecksum { expected, found }` | the XOR does not match |
+| `UnknownSentence` | the id is not `GGA`, `DPT`, `DBT`, or `RMC` |
+| `Malformed` | a required field is missing, non-numeric, or out of range |
+
+Example: `$SDDPT,1.50,0.0*00` returns `BadChecksum` and emits no `depth_mm` fact.
+
 ## Invariants
 
 - A rejected line does not consume a `nmeaN` id.
@@ -29,4 +39,18 @@
 
 ## Out of scope
 
-Serial I/O, VTG, GLL, HDT, AIS, Quilt storage, query answering, surface-depth arithmetic, and endpoint generation.
+Serial I/O, framing, VTG, GLL, HDT, AIS, Quilt storage, query answering, surface-depth arithmetic, VOID classification, and endpoint generation.
+
+Those jobs belong to the caller or to a published neighbor:
+
+- `byte-source` reads a path or stream in caller-sized chunks.
+- `nmea-lines` frames byte chunks into `$` sentences.
+- `dpt-surface` adds transducer `depth_mm` and optional `dpt_offset_mm`.
+- `nmea-void` classifies lifted status `V` or `no_fix` as VOID.
+- `closed-kb` queries the lifted facts.
+- `nmea-hdg` lifts HDG. `nmea-zda` lifts ZDA. `nmea-mtw` lifts MTW. `nmea-gsa` lifts GSA. `nmea-vhw` lifts VHW. `nmea-gst` lifts GST. `nmea-gsv` lifts one GSV fragment.
+- `nmea-course` lifts VTG, HDT, and GLL. `nmea-mwv` lifts MWV.
+
+## Does not prove
+
+A good checksum does not prove that the sensor is correct, that the talker is the intended device, or that a later query used the units correctly. A lifted DPT offset does not produce surface depth. Status `V` does not by itself become VOID.

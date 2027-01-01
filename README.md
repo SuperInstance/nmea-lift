@@ -46,6 +46,31 @@ for (line_no, lifted) in lift_log(log) {
 }
 ```
 
+## Neighbor crates
+
+This crate stays sentence-in, facts-or-reject. Published neighbors own the
+jobs this crate leaves to the caller:
+
+| Job | Published crate |
+|---|---|
+| Read a path or stream in caller-sized chunks | `byte-source` 0.1.0 |
+| Frame byte chunks into `$` sentences | `nmea-lines` 0.1.0 |
+| Lift GGA, DPT, DBT, and RMC | `nmea-lift` 0.1.3 |
+| Add transducer `depth_mm` and `dpt_offset_mm` | `dpt-surface` 0.1.0 |
+| Classify lifted status `V` or `no_fix` as VOID | `nmea-void` 0.1.0 |
+| Query the lifted facts | `closed-kb` |
+| Lift HDG | `nmea-hdg` 0.1.0 |
+| Lift ZDA | `nmea-zda` 0.1.0 |
+| Lift MTW | `nmea-mtw` 0.1.0 |
+| Lift GSA | `nmea-gsa` 0.1.0 |
+| Lift VHW | `nmea-vhw` 0.1.0 |
+| Lift GST | `nmea-gst` 0.1.0 |
+| Lift one GSV fragment | `nmea-gsv` 0.1.0 |
+| Lift VTG, HDT, and GLL | `nmea-course` 0.1.0 |
+| Lift MWV | `nmea-mwv` 0.1.0 |
+
+VTG, GLL, HDT, MWV, and AIS stay out of this crate.
+
 ## Level 3 — hand facts to a query engine
 
 `facts_as_lines` writes each fact as a clause that `closed-kb` can parse:
@@ -66,8 +91,8 @@ Atoms are single-quoted. A quote inside an atom is doubled. Integers stay intege
 | Sentence | Facts | Units |
 |---|---|---|
 | `GGA` with quality 0 | `sentence`, `fix_quality`, `lifted_from`, `no_fix`, and `utc_hms` when the time field is a time | quality digit; UTC as `hhmmss` |
-| `GGA` with quality 1 through 8 | those facts, plus `utc_hms`, `lat_e4min`, and `lon_e4min` | UTC as `hhmmss`; signed ten-thousandths of a minute |
-| `DPT` | `sentence`, `depth_mm`, `lifted_from`, and `dpt_offset_mm` when the offset field is present | millimeters |
+| `GGA` with quality 1 through 8 | `sentence`, `fix_quality`, `lifted_from`, `utc_hms`, `lat_e4min`, and `lon_e4min` | UTC as `hhmmss`; signed ten-thousandths of a minute |
+| `DPT` | `sentence`, `depth_mm`, `lifted_from`, and `dpt_offset_mm` when the offset field is present and non-empty | millimeters |
 | `DBT` | `sentence`, `depth_mm`, `lifted_from` | millimeters, from the meter field |
 | `RMC` with status `A` | `sentence`, `rmc_status`, `lifted_from`, `lat_e4min`, `lon_e4min`, `sog_milliknots`, `cog_e1deg`, and `rmc_date` when the date field is present | status atom `A`; milliknots; tenths of a degree; `ddmmyy` digits |
 | `RMC` with status `V` | `sentence`, `rmc_status`, `lifted_from` | status atom `V` |
@@ -94,7 +119,7 @@ A malformed sentence with a good checksum is still rejected. Minutes of 60 or mo
 
 ## Level 4 — what a successful lift does not prove
 
-A good checksum shows that the bytes between `$` and `*` match the two hex digits. It does not show that the sensor is correct, that the talker is the device you meant, or that a later query interpreted the units correctly. `lifted_from` preserves the sentence so a later check can compare the facts with the source line. A lifted DPT offset does not by itself produce surface depth. The caller adds `depth_mm` and `dpt_offset_mm`.
+A good checksum shows that the bytes between `$` and `*` match the two hex digits. It does not show that the sensor is correct, that the talker is the device you meant, or that a later query interpreted the units correctly. `lifted_from` preserves the sentence so a later check can compare the facts with the source line. A lifted DPT offset does not by itself produce surface depth. The caller adds `depth_mm` and `dpt_offset_mm`. Published `dpt-surface` is that checked add when the offset is present. A missing offset is a refusal. Status `V` is not VOID until published `nmea-void` classifies the lifted status facts.
 
 The battle tests flip each checksum bit, reject unknown sentences, keep ids stable across a rejected line, and check south, west, no-fix, `DBT`, DPT offset, coordinate limits, RMC, GGA UTC, DBT unit agreement, GGA quality, and lowercase checksum digits.
 

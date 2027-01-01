@@ -62,13 +62,31 @@ $SDDPT,1.50,0.0*00
 
 The payload `SDDPT,1.50,0.0` has checksum `63`. The lifter returns `BadChecksum { expected: 0x63, found: 0x00 }` and emits no `depth_mm` fact. A later query for that depth must fail because the fact was never written.
 
+## Neighbor crates
+
+This crate takes one sentence or a log of sentences. Published neighbors
+own the jobs around that lift:
+
+- `byte-source` 0.1.0 reads a path or stream in caller-sized chunks. It does not frame sentences.
+- `nmea-lines` 0.1.0 frames those chunks into `$` sentences. A framed sentence is not a checksum proof.
+- `nmea-lift` 0.1.3 lifts GGA, DPT, DBT, and RMC.
+- `dpt-surface` 0.1.0 adds transducer `depth_mm` and optional `dpt_offset_mm`. A missing offset is a refusal. Zero is not invented.
+- `nmea-void` 0.1.0 classifies lifted status `V` or `no_fix` as VOID. A reject is not VOID.
+- `closed-kb` queries the lifted facts.
+- Other published lifters stay separate: `nmea-hdg` for HDG, `nmea-zda` for ZDA, `nmea-mtw` for MTW, `nmea-gsa` for GSA, `nmea-vhw` for VHW, `nmea-gst` for GST, `nmea-gsv` for one GSV fragment, `nmea-course` for VTG, HDT, and GLL, and `nmea-mwv` for MWV.
+
+VTG, GLL, HDT, and AIS stay out of this crate.
+
 ## Composing with closed-kb
 
-1. Lift the log.
-2. Concatenate `facts_as_lines` for every accepted sentence.
-3. Append rules, for example `shallow_depth(S) :- depth_mm(S, D), lt(D, 2000).`
-4. Query `closed-kb`. A missing depth is a query gap, not a lift success.
+1. Frame bytes with `nmea-lines` when the input is a chunk stream.
+2. Lift each accepted sentence with this crate.
+3. Concatenate `facts_as_lines` for every accepted sentence.
+4. Append rules, for example `shallow_depth(S) :- depth_mm(S, D), lt(D, 2000).`
+5. Query `closed-kb`. A missing depth is a query gap, not a lift success.
 
-Surface depth is `depth_mm + dpt_offset_mm`. This crate emits both integers and leaves the sum to the caller or to a query engine.
+Surface depth is `depth_mm + dpt_offset_mm`. This crate emits `depth_mm` and, when the offset field is present and non-empty, `dpt_offset_mm`. It leaves the sum to the caller. Published `dpt-surface` is that checked add. Pass `None` when `dpt_offset_mm` was absent; that call is a refusal and does not invent zero.
+
+RMC status `V` emits `rmc_status` and no coordinates. Published `nmea-void` classifies that lifted status. This crate does not emit VOID.
 
 The lifter and the query engine stay separate so a checksum failure cannot be mistaken for a failed rule.

@@ -1,5 +1,7 @@
 # nmea-lift
 
+[Source](https://github.com/SuperInstance/nmea-lift) · [API docs](https://docs.rs/nmea-lift) · [crates.io](https://crates.io/crates/nmea-lift)
+
 `nmea-lift` turns a closed set of NMEA 0183 sentences into ground facts. A fact is a predicate, integer or atom arguments, a source id, and the original sentence. The crate checks the checksum before it emits anything. A rejected sentence produces no facts.
 
 This is a lifter. It does not open a serial port, answer queries, or store facts in a database.
@@ -53,21 +55,21 @@ jobs this crate leaves to the caller:
 
 | Job | Published crate |
 |---|---|
-| Read a path or stream in caller-sized chunks | `byte-source` 0.1.0 |
-| Frame byte chunks into `$` sentences | `nmea-lines` 0.1.0 |
-| Lift GGA, DPT, DBT, and RMC | `nmea-lift` 0.1.3 |
-| Add transducer `depth_mm` and `dpt_offset_mm` | `dpt-surface` 0.1.0 |
-| Classify lifted status `V` or `no_fix` as VOID | `nmea-void` 0.1.0 |
-| Query the lifted facts | `closed-kb` |
-| Lift HDG | `nmea-hdg` 0.1.0 |
-| Lift ZDA | `nmea-zda` 0.1.0 |
-| Lift MTW | `nmea-mtw` 0.1.0 |
-| Lift GSA | `nmea-gsa` 0.1.0 |
-| Lift VHW | `nmea-vhw` 0.1.0 |
-| Lift GST | `nmea-gst` 0.1.0 |
-| Lift one GSV fragment | `nmea-gsv` 0.1.0 |
-| Lift VTG, HDT, and GLL | `nmea-course` 0.1.0 |
-| Lift MWV | `nmea-mwv` 0.1.0 |
+| Read a path or stream in caller-sized chunks | [`byte-source`](https://crates.io/crates/byte-source) |
+| Frame byte chunks into `$` sentences | [`nmea-lines`](https://crates.io/crates/nmea-lines) |
+| Lift GGA, DPT, DBT, and RMC | `nmea-lift` (this crate) |
+| Add transducer `depth_mm` and `dpt_offset_mm` | [`dpt-surface`](https://crates.io/crates/dpt-surface) |
+| Classify lifted status `V` or `no_fix` as VOID | [`nmea-void`](https://crates.io/crates/nmea-void) |
+| Query the lifted facts | [`closed-kb`](https://crates.io/crates/closed-kb) |
+| Lift HDG | [`nmea-hdg`](https://crates.io/crates/nmea-hdg) |
+| Lift ZDA | [`nmea-zda`](https://crates.io/crates/nmea-zda) |
+| Lift MTW | [`nmea-mtw`](https://crates.io/crates/nmea-mtw) |
+| Lift GSA | [`nmea-gsa`](https://crates.io/crates/nmea-gsa) |
+| Lift VHW | [`nmea-vhw`](https://crates.io/crates/nmea-vhw) |
+| Lift GST | [`nmea-gst`](https://crates.io/crates/nmea-gst) |
+| Lift one GSV fragment | [`nmea-gsv`](https://crates.io/crates/nmea-gsv) |
+| Lift VTG, HDT, and GLL | [`nmea-course`](https://crates.io/crates/nmea-course) |
+| Lift MWV | [`nmea-mwv`](https://crates.io/crates/nmea-mwv) |
 
 VTG, GLL, HDT, MWV, and AIS stay out of this crate.
 

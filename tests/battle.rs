@@ -57,7 +57,6 @@ fn malformed_inputs_emit_no_facts() {
         &sentence("GPGGA,123519,4860.000,N,01131.000,E,1,08,0.9,1.0,M,1.0,M,,"),
         &sentence("GPGGA,123519,4807.038,Q,01131.000,E,1,08,0.9,1.0,M,1.0,M,,"),
         &sentence("SDDPT,,0.0"),
-        &sentence("SDDPT,1.5000,0.0"),
         &sentence("GPVTG,1,2,3"),
         &sentence("GGA,1,2"),
     ];
@@ -186,7 +185,6 @@ fn dpt_offset_is_signed_millimeters_and_depth_stays_transducer() {
         }
     }
 
-    assert_malformed_no_facts(&sentence("SDDPT,1.50,1.5000"));
     assert_malformed_no_facts(&sentence("SDDPT,1.50,offset"));
 }
 
@@ -387,4 +385,71 @@ fn gga_quality_must_be_zero_through_eight() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+fn lifted(body: &str) -> Vec<nmea_lift::Fact> {
+    match lift_sentence("nmea1", &sentence(body)) {
+        Lifted::Facts(facts) => facts,
+        other => panic!("{body}: {other:?}"),
+    }
+}
+
+#[test]
+fn extra_digits_round_to_the_stored_unit() {
+    let facts = lifted("SDDPT,1.5004,-1.5005");
+    assert_eq!(int_pred(&facts, "depth_mm"), 1500);
+    assert_eq!(int_pred(&facts, "dpt_offset_mm"), -1501);
+    // Both forms are in Signal K's public sample logs.
+    let facts = lifted("GPRMC,085411.000,A,5222.3215,N,00454.5778,E,0.58,251.34,030414,,,A");
+    assert_eq!(int_pred(&facts, "cog_e1deg"), 2513);
+    let facts = lifted("GPRMC,200255.00,A,5310.81257,N,00525.70577,E,0.021,90.0,160414,,,D");
+    assert_eq!(
+        int_pred(&facts, "lat_e4min"),
+        (53 * 60 + 10) * 10_000 + 8126
+    );
+    assert_eq!(int_pred(&facts, "lon_e4min"), (5 * 60 + 25) * 10_000 + 7058);
+}
+
+#[test]
+fn minutes_are_judged_as_sent() {
+    let gga = |lat: &str| format!("GPGGA,123519,{lat},N,01131.000,E,1,08,0.9,1.0,M,1.0,M,,");
+    assert_eq!(
+        int_pred(&lifted(&gga("5359.99999")), "lat_e4min"),
+        54 * 60 * 10_000
+    );
+    assert_malformed_no_facts(&sentence(&gga("5360.0")));
+    assert_malformed_no_facts(&sentence(&gga("5360.00001")));
+}
+
+#[test]
+fn dbt_allows_for_how_sounders_print() {
+    // Digits cut off: 1.9 ft is 0.579 m, sent as 0.5.
+    assert_eq!(
+        int_pred(&lifted("SDDBT,1.9,f,0.5,M,0.3,F"), "depth_mm"),
+        500
+    );
+    // 1.851 m to the fathom, in the style of a real log.
+    assert_eq!(
+        int_pred(&lifted("IIDBT,034.25,f,010.44,M,005.64,F"), "depth_mm"),
+        10_440
+    );
+    // Deep and shallow mix-ups are still refused.
+    assert_malformed_no_facts(&sentence("SDDBT,34.25,f,10.90,M,5.71,F"));
+    assert_malformed_no_facts(&sentence("SDDBT,34.25,f,10.44,M,6.10,F"));
+    assert_malformed_no_facts(&sentence("SDDBT,5.0,f,5.0,M,5.0,F"));
+}
+
+#[test]
+fn rmc_from_a_still_boat_keeps_its_position() {
+    // From a Signal K sample log: the receiver leaves the course blank.
+    let facts = lifted("GPRMC,200255.00,A,5310.81257,N,00525.70577,E,0.021,,160414,,,D");
+    assert_eq!(
+        int_pred(&facts, "lat_e4min"),
+        (53 * 60 + 10) * 10_000 + 8126
+    );
+    assert_eq!(int_pred(&facts, "sog_milliknots"), 21);
+    assert!(facts.iter().all(|f| f.pred != "cog_e1deg"));
+    assert_malformed_no_facts(&sentence(
+        "GPRMC,200255.00,A,5310.8,N,00525.7,E,0.0,x,160414,,,D",
+    ));
 }

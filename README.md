@@ -96,14 +96,14 @@ Atoms are single-quoted. A quote inside an atom is doubled. Integers stay intege
 | `GGA` with quality 1 through 8 | `sentence`, `fix_quality`, `lifted_from`, `utc_hms`, `lat_e4min`, and `lon_e4min` | UTC as `hhmmss`; signed ten-thousandths of a minute |
 | `DPT` | `sentence`, `depth_mm`, `lifted_from`, and `dpt_offset_mm` when the offset field is present and non-empty | millimeters |
 | `DBT` | `sentence`, `depth_mm`, `lifted_from` | millimeters, from the meter field |
-| `RMC` with status `A` | `sentence`, `rmc_status`, `lifted_from`, `lat_e4min`, `lon_e4min`, `sog_milliknots`, `cog_e1deg`, and `rmc_date` when the date field is present | status atom `A`; milliknots; tenths of a degree; `ddmmyy` digits |
+| `RMC` with status `A` | `sentence`, `rmc_status`, `lifted_from`, `lat_e4min`, `lon_e4min`, and `sog_milliknots`, `cog_e1deg`, and `rmc_date` when those fields are present | status atom `A`; milliknots; tenths of a degree; `ddmmyy` digits |
 | `RMC` with status `V` | `sentence`, `rmc_status`, `lifted_from` | status atom `V` |
 
 Latitude `4807.038` means 48 degrees and 7.038 minutes. The stored value is `48 * 60 * 10000 + 70380 = 28870380`. Latitude hemisphere must be `N` or `S`. Longitude hemisphere must be `E` or `W`. South and west are negative. Latitude stops at 90 degrees. Longitude stops at 180 degrees. Depth `1.50` meters is `1500` millimeters. Depth `2.4` meters is `2400` millimeters. DPT offset `1.5` meters is `1500` millimeters. Offset `-1.2` meters is `-1200` millimeters. `depth_mm` stays the transducer depth. The offset is a separate fact. Speed `022.4` knots is `22400` milliknots. Course `084.4` degrees is `844` tenths of a degree.
 
 A GGA time with a fraction also emits `utc_ms`. `123519.000` stores `utc_hms` `123519` and `utc_ms` `0`.
 
-When DBT feet and `f` are present, the feet convert to millimeters with integer arithmetic and must agree with the meter field within 50 mm. The same check applies to fathoms and `F`. Fifty millimeters covers the rounding of a one-decimal meter field: `7.8` feet is `2377` mm and still agrees with `2.4` m. A sentence with only the meter field filled lifts from meters.
+When DBT feet and `f` are present, the feet convert to millimeters with integer arithmetic and must agree with the meter field. The same check applies to fathoms and `F`. Each field may be out by one step of its last digit, because sounders cut digits off as well as rounding them, plus 2% of the depth, because they disagree about the length of a fathom. The depth stored is always the meter field. `7.8` feet agrees with `2.4` m, and not with `9.9` m. A sentence with only the meter field filled lifts from meters.
 
 Any two-letter talker is accepted. The sentence id is the last three characters of the five-character address, so `GPGGA` and `SDDPT` both work.
 
@@ -117,7 +117,7 @@ Any two-letter talker is accepted. The sentence id is the last three characters 
 | `UnknownSentence` | the id is not `GGA`, `DPT`, `DBT`, or `RMC` |
 | `Malformed` | a required field is missing, non-numeric, or out of range |
 
-A malformed sentence with a good checksum is still rejected. Minutes of 60 or more are out of range. Latitude past 90 degrees and longitude past 180 degrees are out of range. `9000.000,N` and `18000.000,E` stay valid. A latitude hemisphere other than `N` or `S`, or a longitude hemisphere other than `E` or `W`, is malformed. Depth and DPT offset may have at most three decimal places, because the stored unit is millimeters. GGA quality must be 0 through 8. Quality above 0 requires a UTC time. RMC status must be `A` or `V`. An empty DPT offset emits no offset fact.
+A malformed sentence with a good checksum is still rejected. Minutes of 60 or more are out of range. Latitude past 90 degrees and longitude past 180 degrees are out of range. `9000.000,N` and `18000.000,E` stay valid. A latitude hemisphere other than `N` or `S`, or a longitude hemisphere other than `E` or `W`, is malformed. Digits past the stored unit round to the nearest unit, half up: a millimeter, a thousandth of a knot, a tenth of a degree, a ten-thousandth of a minute of position. `lifted_from` keeps the digits as sent. GGA quality must be 0 through 8. Quality above 0 requires a UTC time. RMC status must be `A` or `V`. An empty DPT offset emits no offset fact.
 
 ## Level 4 — what a successful lift does not prove
 

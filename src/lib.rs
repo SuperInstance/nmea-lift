@@ -280,7 +280,7 @@ fn parse_dbt(
         return Err("DBT meter depth missing".into());
     }
     let depth_mm = parse_meters_as_mm(fields[2])?;
-    check_dbt_units(fields, depth_mm)?;
+    check_dbt_units(fields, fields[2], depth_mm)?;
     Ok(vec![
         fact(
             "sentence",
@@ -344,8 +344,6 @@ fn parse_rmc(
     }
     let lat = parse_coord(fields[2], fields[3], 2, "latitude", "N", "S")?;
     let lon = parse_coord(fields[4], fields[5], 3, "longitude", "E", "W")?;
-    let sog = parse_sog_milliknots(fields[6])?;
-    let cog = parse_cog_e1deg(fields[7])?;
     facts.push(fact(
         "lat_e4min",
         vec![atom(source_id), Arg::Int(lat)],
@@ -358,18 +356,25 @@ fn parse_rmc(
         source_id,
         line,
     ));
-    facts.push(fact(
-        "sog_milliknots",
-        vec![atom(source_id), Arg::Int(sog)],
-        source_id,
-        line,
-    ));
-    facts.push(fact(
-        "cog_e1deg",
-        vec![atom(source_id), Arg::Int(cog)],
-        source_id,
-        line,
-    ));
+    // Receivers leave the course blank when the boat is still. The position still counts.
+    if !fields[6].is_empty() {
+        let sog = parse_sog_milliknots(fields[6])?;
+        facts.push(fact(
+            "sog_milliknots",
+            vec![atom(source_id), Arg::Int(sog)],
+            source_id,
+            line,
+        ));
+    }
+    if !fields[7].is_empty() {
+        let cog = parse_cog_e1deg(fields[7])?;
+        facts.push(fact(
+            "cog_e1deg",
+            vec![atom(source_id), Arg::Int(cog)],
+            source_id,
+            line,
+        ));
+    }
     if fields.len() > 8 && !fields[8].is_empty() {
         let date = parse_rmc_date(fields[8])?;
         facts.push(fact(
@@ -413,7 +418,9 @@ fn parse_coord(
     }
     let degrees: i64 = deg_text.parse().map_err(|_| format!("{name} degrees"))?;
     let minutes_e4 = parse_decimal_scaled(min_text, 4).map_err(|_| format!("{name} minutes"))?;
-    if minutes_e4 >= 60 * 10_000 {
+    // Judge the digits as sent: 59.99999 is in range and rounds to 60.0000, 60.0 is not.
+    let whole_minutes = min_text.split('.').next().unwrap_or("");
+    if minutes_e4 > 60 * 10_000 || whole_minutes.parse::<i64>().map_or(true, |m| m >= 60) {
         return Err(format!("{name} minutes out of range"));
     }
     let abs_e4min = degrees * 60 * 10_000 + minutes_e4;
@@ -493,19 +500,29 @@ fn parse_gga_time(text: &str, quality: u8) -> Result<Option<(i64, Option<i64>)>,
     Ok(Some((packed, utc_ms)))
 }
 
-/// One decimal meter is 100 mm. Exact conversion of a one-decimal foot or
-/// fathom field can differ from a one-decimal meter field by more than 2 mm,
-/// so agreement uses 50 mm, half of that 100 mm step.
-const DBT_AGREE_MM: i64 = 50;
+/// How far a foot or fathom field may be from the meter field, in millimeters.
+///
+/// Sounders cut digits off as well as rounding them, so each field may be a whole
+/// step of its last digit out. They also disagree about the units: one real log
+/// uses 1.851 m to the fathom, 1.2% over 1.8288 m. Two percent covers that.
+fn dbt_slack_mm(text: &str, mm_per_unit_e1: i64, meters: &str, meter_mm: i64) -> i64 {
+    let step = |text: &str, unit_um: i64| {
+        let digits = text
+            .split_once('.')
+            .map_or(0, |(_, frac)| frac.len().min(6));
+        unit_um / 10_i64.pow(digits as u32) / 1000 + 1
+    };
+    step(text, mm_per_unit_e1 * 100) + step(meters, 1_000_000) + meter_mm / 50
+}
 
-fn check_dbt_units(fields: &[&str], meter_mm: i64) -> Result<(), String> {
+fn check_dbt_units(fields: &[&str], meters: &str, meter_mm: i64) -> Result<(), String> {
     if !fields[0].is_empty() {
         if fields.len() < 2 || fields[1] != "f" {
             return Err("DBT feet unit".into());
         }
         let feet_e3 = parse_decimal_scaled(fields[0], 3).map_err(|_| "DBT feet".to_string())?;
         let feet_mm = scaled_unit_to_mm(feet_e3, 3048)?;
-        if (feet_mm - meter_mm).abs() > DBT_AGREE_MM {
+        if (feet_mm - meter_mm).abs() > dbt_slack_mm(fields[0], 3048, meters, meter_mm) {
             return Err("DBT feet disagree with meters".into());
         }
     }
@@ -516,7 +533,7 @@ fn check_dbt_units(fields: &[&str], meter_mm: i64) -> Result<(), String> {
         let fathom_e3 =
             parse_decimal_scaled(fields[4], 3).map_err(|_| "DBT fathoms".to_string())?;
         let fathom_mm = scaled_unit_to_mm(fathom_e3, 18288)?;
-        if (fathom_mm - meter_mm).abs() > DBT_AGREE_MM {
+        if (fathom_mm - meter_mm).abs() > dbt_slack_mm(fields[4], 18288, meters, meter_mm) {
             return Err("DBT fathoms disagree with meters".into());
         }
     }
@@ -534,16 +551,10 @@ fn scaled_unit_to_mm(unit_e3: i64, mm_per_unit_e1: i64) -> Result<i64, String> {
 }
 
 fn parse_sog_milliknots(text: &str) -> Result<i64, String> {
-    if text.is_empty() {
-        return Err("RMC speed missing".into());
-    }
     parse_decimal_scaled(text, 3).map_err(|_| "RMC speed".to_string())
 }
 
 fn parse_cog_e1deg(text: &str) -> Result<i64, String> {
-    if text.is_empty() {
-        return Err("RMC course missing".into());
-    }
     let tenths = parse_decimal_scaled(text, 1).map_err(|_| "RMC course".to_string())?;
     if tenths > 3600 {
         return Err("RMC course out of range".into());
@@ -559,7 +570,7 @@ fn parse_rmc_date(text: &str) -> Result<&str, String> {
 }
 
 /// Parse a non-negative decimal into an integer scaled by 10^scale.
-/// Extra fractional digits are rejected. Missing fraction means zeros.
+/// Digits past the scale round to the nearest unit, half up. Missing fraction means zeros.
 fn parse_decimal_scaled(text: &str, scale: u32) -> Result<i64, ()> {
     if text.is_empty() || text.starts_with('-') {
         return Err(());
@@ -571,9 +582,11 @@ fn parse_decimal_scaled(text: &str, scale: u32) -> Result<i64, ()> {
     if whole.is_empty() || !whole.bytes().all(|b| b.is_ascii_digit()) {
         return Err(());
     }
-    if !frac.bytes().all(|b| b.is_ascii_digit()) || frac.len() as u32 > scale {
+    if !frac.bytes().all(|b| b.is_ascii_digit()) {
         return Err(());
     }
+    let (frac, rest) = frac.split_at(frac.len().min(scale as usize));
+    let round_up = i64::from(rest.bytes().next().is_some_and(|b| b >= b'5'));
     let mut value: i64 = whole.parse().map_err(|_| ())?;
     let mut frac_value: i64 = if frac.is_empty() {
         0
@@ -586,7 +599,10 @@ fn parse_decimal_scaled(text: &str, scale: u32) -> Result<i64, ()> {
     for _ in 0..scale {
         value = value.checked_mul(10).ok_or(())?;
     }
-    value.checked_add(frac_value).ok_or(())
+    value
+        .checked_add(frac_value)
+        .and_then(|v| v.checked_add(round_up))
+        .ok_or(())
 }
 
 #[cfg(test)]

@@ -403,7 +403,11 @@ fn parse_coord(
     if value.len() < degree_digits + 2 {
         return Err(format!("{name} too short"));
     }
-    let (deg_text, min_text) = value.split_at(degree_digits);
+    // `get`, not `split_at`: a multi-byte character here must be a refusal, not a panic.
+    let (Some(deg_text), Some(min_text)) = (value.get(..degree_digits), value.get(degree_digits..))
+    else {
+        return Err(format!("{name} degrees"));
+    };
     if !deg_text.bytes().all(|b| b.is_ascii_digit()) {
         return Err(format!("{name} degrees"));
     }

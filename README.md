@@ -131,7 +131,9 @@ The battle tests flip each checksum bit, reject unknown sentences, keep ids stab
 2. Keep `source_id` and `sentence` with every fact you forward.
 3. Treat units as integers. Do not convert `lat_e4min` through floating point if a later check needs the same integer.
 4. Pass `facts_as_lines` to a query engine only after you have dropped rejected lines.
-5. Read [docs/guide.md](docs/guide.md) for the field layout and [docs/agents.md](docs/agents.md) for the call contract.
+5. Facts have no age. For a question about now, pass only the newest reading from each instrument, and drop it once it is too old.
+6. Every lifter's `lift_log` starts at `nmea1`. To join facts from two lifters, number the sentences yourself and call `lift_sentence`. Otherwise `nmea1` names two different sentences.
+7. Read [docs/guide.md](docs/guide.md) for the field layout and [docs/agents.md](docs/agents.md) for the call contract.
 
 ## License
 
